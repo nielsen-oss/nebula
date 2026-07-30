@@ -133,7 +133,9 @@ def get_native_schema(df: "GenericDataFrame"):
     elif get_dataframe_type(df) == "pandas":
         schema = df.dtypes.to_dict()
     elif get_dataframe_type(df) == "polars":
-        schema = df.schema
+        # collect_schema() avoids the PerformanceWarning `.schema` raises on a
+        # LazyFrame; it is available on eager frames too.
+        schema = df.collect_schema()
     else:  # pragma: no cover
         raise ValueError("Unsupported dataframe type")
 

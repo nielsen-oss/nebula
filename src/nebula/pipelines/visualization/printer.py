@@ -370,23 +370,15 @@ class PipelinePrinter:
 
     @staticmethod
     def _count_transformations(node: "PipelineNode") -> int:
-        """Count transformers and functions in a node tree."""
-        from ..ir.nodes import ForkNode, FunctionNode, TransformerNode
+        """Count transformers and functions in a node tree.
 
-        count = 0
-        for n in node.walk():
-            if isinstance(n, (TransformerNode, FunctionNode)):
-                count += 1
-            elif isinstance(n, ForkNode):
-                # Count in branches
-                for branch_steps in n.branches.values():
-                    for step in branch_steps:
-                        count += PipelinePrinter._count_transformations(step)
-                # Count in otherwise
-                if n.otherwise:
-                    for step in n.otherwise:
-                        count += PipelinePrinter._count_transformations(step)
-        return count
+        ForkNode.walk() descends into branches and 'otherwise' itself, so no
+        fork-specific recursion is needed here (adding it back would
+        double-count every node inside a fork).
+        """
+        from ..ir.nodes import FunctionNode, TransformerNode
+
+        return sum(1 for n in node.walk() if isinstance(n, (TransformerNode, FunctionNode)))
 
 
 def print_pipeline(

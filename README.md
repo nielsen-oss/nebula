@@ -55,12 +55,18 @@ import pandas as pd
 from nebula import TransformerPipeline
 from nebula.transformers import SelectColumns, Filter, Cast
 
+
+# Any callable taking a DataFrame and returning one can be a step.
+def add_margin(df, rate):
+    return df.assign(margin=df["amount"] * rate)
+
+
 # Define your pipeline
 pipeline = TransformerPipeline([
     SelectColumns(columns=["user_id", "amount", "status"]),
     Filter(input_col="status", operator="eq", value="active"),
     Cast(cast={"amount": "float64"}),
-    (my_custom_function, args, kwargs),
+    (add_margin, (0.2,), {}),  # (function, args[optional], kwargs[optional])
 ])
 
 # Run on any DataFrame backend
@@ -106,9 +112,15 @@ pipeline:
 ```
 
 ```python
+import yaml
+
 from nebula import load_pipeline
 
-pipeline = load_pipeline("config.yaml")
+# load_pipeline takes the parsed config (dict | list | tuple), not a path.
+with open("config.yaml", encoding="utf-8") as fh:
+    config = yaml.safe_load(fh)
+
+pipeline = load_pipeline(config)
 result = pipeline.run(df)
 ```
 
@@ -137,7 +149,7 @@ pipeline = TransformerPipeline(
 ```python
 pipeline = TransformerPipeline(
     [EnrichmentTransforms()],
-    branch={'end': 'join', 'on': 'user_id'},
+    branch={'end': 'join', 'how': 'left', 'on': 'user_id'},
     otherwise=custom_user_function,
 )
 ```

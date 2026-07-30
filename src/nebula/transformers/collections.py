@@ -12,6 +12,28 @@ from nebula.transformers._constants import NW_TYPES
 __all__ = ["MathOperator", "When"]
 
 
+def _nw_dtype(dtype_str: str) -> nw.dtypes.DType:
+    """Convert a string type name to a narwhals dtype.
+
+    Lookup is case-insensitive, and an unrecognised name raises rather than
+    resolving to None: a silently-skipped cast is far harder to spot than a
+    loud failure at construction time.
+
+    Args:
+        dtype_str: Type name (e.g. 'int', 'Int64', 'double', 'string').
+
+    Returns:
+        Narwhals dtype object.
+
+    Raises:
+        ValueError: If the type name is not recognised.
+    """
+    dtype_lower = dtype_str.lower()
+    if dtype_lower not in NW_TYPES:
+        raise ValueError(f"Unknown type '{dtype_str}'. Must be one of: {sorted(NW_TYPES.keys())}")
+    return NW_TYPES[dtype_lower]
+
+
 class MathOperator(Transformer):
     """Apply mathematical operators to columns and constants.
 
@@ -112,23 +134,7 @@ class MathOperator(Transformer):
             "pow": py_operator.pow,
         }
 
-    @staticmethod
-    def _cast_type(dtype_str: str) -> nw.dtypes.DType:
-        """Convert string type name to narwhals dtype.
-
-        Args:
-            dtype_str: Type name (e.g., 'int', 'double', 'string')
-
-        Returns:
-            Narwhals dtype object
-
-        Raises:
-            ValueError: If type name is not recognized
-        """
-        dtype_lower = dtype_str.lower()
-        if dtype_lower not in NW_TYPES:
-            raise ValueError(f"Unknown type '{dtype_str}'. Must be one of: {sorted(NW_TYPES.keys())}")
-        return NW_TYPES[dtype_lower]
+    _cast_type = staticmethod(_nw_dtype)
 
     def _get_constant_or_col(self, operand: dict):
         """Convert strategy operand dict to narwhals expression.
@@ -288,9 +294,10 @@ class When(Transformer):
                 Cannot be used with otherwise_constant. If both are provided,
                 otherwise_col takes precedence.
 
-            cast_output: Cast the output column to this dtype (e.g., "Int64",
-                "Float64", "String"). Applied to all outputs (condition
-                outputs and otherwise value).
+            cast_output: Cast the output column to this dtype (e.g., "int64",
+                "float64", "string"). Case-insensitive; an unrecognised name
+                raises ValueError. Applied to all outputs (condition outputs
+                and otherwise value).
 
         Raises:
             ValueError: If conditions have invalid operators or parameter
@@ -431,7 +438,7 @@ class When(Transformer):
         self._conditions = conditions
         self._otherwise_constant = otherwise_constant
         self._otherwise_col: str | None = otherwise_col
-        self._cast_output = NW_TYPES.get(cast_output)
+        self._cast_output = _nw_dtype(cast_output) if cast_output is not None else None
 
     def _transform_nw(self, df):
         """Build the when-then-else expression using Narwhals.

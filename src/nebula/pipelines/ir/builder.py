@@ -309,6 +309,7 @@ class IRBuilder:
             merge_type="dead-end" if is_dead_end else "append",
             config={
                 "allow_missing_columns": self.allow_missing_columns,
+                "cast_subsets_to_input_schema": self.cast_subsets_to_input_schema,
                 "repartition_output_to_original": self.repartition_output_to_original,
                 "coalesce_output_to_original": self.coalesce_output_to_original,
             },

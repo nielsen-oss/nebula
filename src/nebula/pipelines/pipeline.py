@@ -219,10 +219,13 @@ class TransformerPipeline:
                 requires an eager operation due to the use of the 'isEmpty'
                 method. Defaults to None.
             cast_subsets_to_input_schema (bool):
-                Cast each split dataframe to the input schema before the
-                splitting occurs.
-                This parameter is used only for split pipelines or when the
-                'apply_to_rows' dictionary is provided.
+                Cast each subset dataframe back to the schema captured from
+                the input dataframe, just before the subsets are merged back
+                together. Guards against sub-pipelines that widen or narrow a
+                dtype independently and then fail (or silently upcast) on
+                append.
+                Applies to split pipelines, to 'branch', and to
+                'apply_to_rows'.
                 Defaults to False.
             repartition_output_to_original (bool):
                 When the pipeline generates sub-pipelines during splitting,

@@ -52,7 +52,13 @@ from ..ir.nodes import (
 from .context import ExecutionContext
 from .hooks import NoOpHooks, PipelineHooks
 
-__all__ = ["PipelineExecutor", "execute_pipeline"]
+__all__ = ["FAIL_DF_PREFIX", "PipelineExecutor", "execute_pipeline"]
+
+# Prefix for the DataFrames auto-cached into nebula_storage when a pipeline
+# fails. The recovery message quotes these keys verbatim, so the prefix must
+# come from one place: a message that names an unprefixed key sends the user
+# straight to a KeyError.
+FAIL_DF_PREFIX = "FAIL_DF_"
 
 
 def _get_n_partitions(df: "GenericDataFrame") -> int:
@@ -112,6 +118,38 @@ class PipelineExecutor:
         self.checkpoint_storage = checkpoint_storage
         self.force_interleaved = force_interleaved
 
+    def _validate_resume_from(self) -> None:
+        """Fail loudly when 'resume_from' cannot be honoured.
+
+        Without this check an unknown ID skips every node and run() returns the
+        input DataFrame untouched while reporting a successful, instant run --
+        the worst possible outcome for a data-recovery feature.
+
+        Raises:
+            ValueError: If the ID is unknown, or names a node inside a fork.
+        """
+        known_ids = [node.id for node in self.ir.walk()]
+
+        if self.resume_from not in known_ids:
+            raise ValueError(
+                f"resume_from={self.resume_from!r} does not match any node in this pipeline. "
+                "Use TransformerPipeline.get_node_ids(), or show(add_ids=True), to list the valid IDs. "
+                f"Known IDs: {known_ids}"
+            )
+
+        # Resuming into a fork's interior would skip the fork itself, so the
+        # branch steps would run against un-split data (or no data at all).
+        for node in self.ir.walk():
+            if isinstance(node, ForkNode):
+                interior_ids = {n.id for n in node.walk()} - {node.id}
+                if self.resume_from in interior_ids:
+                    raise ValueError(
+                        f"resume_from={self.resume_from!r} is inside a {node.fork_type!r} fork "
+                        f"({node.id!r}). Resuming into a fork's interior is not supported, because the "
+                        "fork's own split would be skipped. Resume from the fork node itself, or from a "
+                        "node after the fork."
+                    )
+
     def _run_interleaved(self, df: "GenericDataFrame") -> "GenericDataFrame":
         """Run the forced interleaved transformer or function."""
         if isinstance(self.force_interleaved, Transformer):
@@ -128,6 +166,9 @@ class PipelineExecutor:
         Returns:
             Transformed DataFrame.
         """
+        if self.resume_from is not None:
+            self._validate_resume_from()
+
         # Track if input was native (not narwhals)
         input_was_native = not isinstance(df, (nw.DataFrame, nw.LazyFrame))
 
@@ -148,8 +189,7 @@ class PipelineExecutor:
         except Exception as e:
             # Handle failure - store cached DFs if any
             if ctx.fail_cache:
-                keys = [f"'{k}'" for k in sorted(ctx.fail_cache.keys())]
-                keys = ", ".join(keys)
+                keys = ", ".join(f"'{k}'" for k in self._fail_cache_storage_keys(ctx))
                 msg = (
                     "Get the dataframe(s) before the failure in the nebula "
                     f"storage with the key(s): [{keys}]\nOriginal Error:"
@@ -171,6 +211,17 @@ class PipelineExecutor:
 
     def _execute_node(self, node: "PipelineNode", ctx: ExecutionContext) -> ExecutionContext:
         """Execute a single node, dispatching to type-specific handler."""
+        # A sequence is a container, not a unit of work. It must never be
+        # skipped as a whole: the resume point is matched against the nodes
+        # *inside* it, so skipping the enclosing sequence (starting with the
+        # root, whose id never equals resume_from) would skip the entire
+        # pipeline and silently return the input unchanged.
+        if isinstance(node, SequenceNode):
+            # Naming a sequence means "resume from the start of that sequence".
+            if ctx.should_skip and node.id == ctx.resume_from:
+                ctx.should_skip = False
+            return self._execute_sequence(node, ctx)
+
         # Check if we should skip (resume logic)
         should_skip, reason = ctx.should_skip_node(node.id)
         if should_skip:
@@ -178,9 +229,7 @@ class PipelineExecutor:
             return ctx
 
         # Dispatch to type-specific handler
-        if isinstance(node, SequenceNode):
-            return self._execute_sequence(node, ctx)
-        elif isinstance(node, TransformerNode):
+        if isinstance(node, TransformerNode):
             return self._execute_transformer(node, ctx)
         elif isinstance(node, FunctionNode):
             return self._execute_function(node, ctx)
@@ -544,11 +593,19 @@ class PipelineExecutor:
         return ctx
 
     @staticmethod
+    def _fail_cache_storage_keys(ctx: ExecutionContext) -> list[str]:
+        """Return the nebula_storage keys the fail cache will be written under.
+
+        Single source of truth for the prefix, so the keys quoted in the error
+        message are exactly the keys a user can pass to nebula_storage.get().
+        """
+        return sorted(f"{FAIL_DF_PREFIX}{key}" for key in ctx.fail_cache)
+
+    @staticmethod
     def _store_fail_cache(ctx: ExecutionContext) -> None:
         """Store cached DataFrames to nebula_storage on failure."""
         for key, df in ctx.fail_cache.items():
-            storage_key = f"FAIL_DF_{key}"
-            ns.set(storage_key, df)
+            ns.set(f"{FAIL_DF_PREFIX}{key}", df)
 
 
 def execute_pipeline(

@@ -79,6 +79,77 @@ def test_pipeline_keyword_as_pipeline():
     pl_assert_equal(df_chk, df_stored)
 
 
+class TestExtraFunctionsForwarding:
+    """'extra_functions' must reach every slot that accepts a callable.
+
+    'interleaved', 'split_apply_after_splitting' and 'split_apply_before_appending'
+    used to be parsed without the registry, so a named 'function:' step there
+    failed with a misleading "Available extra_functions: []".
+    """
+
+    @staticmethod
+    def _counting_func():
+        """Return (callable, calls list) where the callable is a pass-through."""
+        calls = []
+
+        def _fn(df):
+            calls.append(1)
+            return df
+
+        return _fn, calls
+
+    def test_named_function_in_interleaved(self):
+        """A registered function runs between each step of the pipeline."""
+        fn, calls = self._counting_func()
+        pipe = load_pipeline(
+            {
+                "pipeline": [{"transformer": "AssertNotEmpty"}, {"transformer": "AssertNotEmpty"}],
+                "interleaved": [{"function": "my_logger"}],
+            },
+            extra_functions={"my_logger": fn},
+        )
+        pipe.run(pd.DataFrame({"a": [1, 2]}))
+
+        # Two steps, no prepend/append -> exactly one gap between them.
+        assert len(calls) == 1
+
+    @pytest.mark.parametrize("slot", ["split_apply_after_splitting", "split_apply_before_appending"])
+    def test_named_function_in_split_apply_slots(self, slot: str):
+        """A registered function runs once per split in both split-apply slots."""
+        fn, calls = self._counting_func()
+
+        def _split(df):
+            mask = df["idx"] < 2
+            return {"low": df[mask].copy(), "high": df[~mask].copy()}
+
+        pipe = load_pipeline(
+            {
+                "pipeline": {
+                    "low": [{"transformer": "AssertNotEmpty"}],
+                    "high": [{"transformer": "AssertNotEmpty"}],
+                },
+                "split_function": "my_split",
+                slot: [{"function": "my_logger"}],
+            },
+            extra_functions={"my_split": _split, "my_logger": fn},
+        )
+        pipe.run(pd.DataFrame({"idx": np.arange(4)}))
+
+        assert len(calls) == 2, f"{slot} should fire once per split"
+
+    def test_unknown_function_in_interleaved_lists_the_registry(self):
+        """The error must name the registered functions, not an empty list."""
+        fn, _ = self._counting_func()
+        with pytest.raises(NameError, match="my_logger"):
+            load_pipeline(
+                {
+                    "pipeline": [{"transformer": "AssertNotEmpty"}],
+                    "interleaved": [{"function": "typo_logger"}],
+                },
+                extra_functions={"my_logger": fn},
+            )
+
+
 def test_apply_to_rows_otherwise():
     index = np.arange(10)
     df = pl.DataFrame({"idx": index})
