@@ -408,11 +408,11 @@ def _load_pipeline(o, *, extra_funcs) -> TransformerPipeline:  # noqa: PLR0915
         msg += f"<list | tuple | dict>. Found: {x} Passed {o}."
         raise TypeError(msg)
 
-    interleaved = _load_objects(o.get("interleaved"))
+    interleaved = _load_objects(o.get("interleaved"), extra_funcs=extra_funcs)
 
     # These are considered only in a split-pipeline.
-    split_apply_after_splitting = _load_objects(o.get("split_apply_after_splitting"))
-    split_apply_before_appending = _load_objects(o.get("split_apply_before_appending"))
+    split_apply_after_splitting = _load_objects(o.get("split_apply_after_splitting"), extra_funcs=extra_funcs)
+    split_apply_before_appending = _load_objects(o.get("split_apply_before_appending"), extra_funcs=extra_funcs)
 
     otherwise = o.get("otherwise")
     if otherwise:

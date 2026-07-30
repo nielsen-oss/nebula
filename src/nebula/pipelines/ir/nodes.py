@@ -301,6 +301,21 @@ class ForkNode(PipelineNode):
     def __post_init__(self):  # noqa: D105
         self.node_type = NodeType.FORK
 
+    def walk(self):
+        """Depth-first traversal yielding this fork and everything inside it.
+
+        A fork holds its sub-pipelines in 'branches'/'otherwise' rather than in
+        'children' (the branches are keyed and are assigned after construction),
+        so the inherited walk() would report a fork as a leaf and hide every
+        node inside it from get_node_ids() and find_node().
+        """
+        yield self
+        for branch_steps in self.branches.values():
+            for child in branch_steps:
+                yield from child.walk()
+        for child in self.otherwise or ():
+            yield from child.walk()
+
 
 @dataclass
 class MergeNode(PipelineNode):

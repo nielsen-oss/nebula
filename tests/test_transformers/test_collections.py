@@ -5,6 +5,7 @@ import operator as py_operator
 import narwhals as nw
 import pandas as pd
 import polars as pl
+import polars.testing  # noqa: F401  # required: `pl.testing` is not auto-loaded by `import polars`
 import pytest
 
 from nebula.transformers import *
@@ -592,8 +593,9 @@ class TestWhen:
         result_native = nw.to_native(result)
         assert list(result_native["result"]) == ["100", "2", "999", "999", "999"]
 
-    def test_cast_to_int(self, df_basic):
-        """Test casting all outputs to integer."""
+    @pytest.mark.parametrize("cast_output", ["int64", "Int64", "INT64"])
+    def test_cast_to_int(self, df_basic, cast_output):
+        """Test casting all outputs to integer, in any spelling."""
         t = When(
             output_col="result",
             conditions=[
@@ -605,12 +607,43 @@ class TestWhen:
                 },
             ],
             otherwise_col="value",
-            cast_output="Int64",
+            cast_output=cast_output,
         )
         result = t.transform(df_basic)
 
         result_native = nw.to_native(result)
         assert list(result_native["result"]) == [10, 2, None, 4, 5]
+        # The dtype is the point of this test: without it, an ignored cast
+        # is indistinguishable from an applied one.
+        assert result.schema["result"] == nw.Int64
+
+    def test_cast_output_changes_dtype(self, df_basic):
+        """A cast to a *different* dtype must actually change the schema."""
+        kwargs = {
+            "output_col": "result",
+            "conditions": [
+                {"input_col": "value", "operator": "lt", "value": 2, "output_constant": 1},
+            ],
+            "otherwise_constant": 99,
+        }
+        uncast = When(**kwargs).transform(df_basic).schema["result"]
+        cast = When(**kwargs, cast_output="Float64").transform(df_basic).schema["result"]
+
+        assert uncast != nw.Float64, "fixture no longer discriminates: pick a dtype the default is not"
+        assert cast == nw.Float64
+
+    @pytest.mark.parametrize("cast_output", ["bogus", "Int65", ""])
+    def test_cast_output_unknown_raises(self, cast_output):
+        """An unrecognised dtype must fail loudly, not skip the cast."""
+        with pytest.raises(ValueError, match="Unknown type"):
+            When(
+                output_col="result",
+                conditions=[
+                    {"input_col": "value", "operator": "lt", "value": 2, "output_constant": 1},
+                ],
+                otherwise_constant=99,
+                cast_output=cast_output,
+            )
 
     # ------------- test complex scenarios -------------
 

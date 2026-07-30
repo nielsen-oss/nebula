@@ -14,8 +14,9 @@ import numpy as np
 import polars as pl
 import pytest
 
-from nebula import load_pipeline
+from nebula import TransformerPipeline, load_pipeline
 from nebula.storage import nebula_storage as ns
+from nebula.transformers import Cast
 
 from ..auxiliaries import pl_assert_equal
 from .auxiliaries import CallMe
@@ -187,3 +188,45 @@ class TestSparkCoalesceRepartitionToOriginal:
         )
         n_chk = df_out.rdd.getNumPartitions()
         assert n_chk == n_exp
+
+
+class TestApplyToRowsCastSubsetsToInputSchema:
+    """'cast_subsets_to_input_schema' must reach the apply_to_rows merge.
+
+    The flag is honoured by split and branch; for apply_to_rows it used to be
+    omitted from the MergeNode config, so it was silently a no-op.
+    """
+
+    @staticmethod
+    @pytest.fixture(name="df_narrow")
+    def _df_narrow() -> pl.DataFrame:
+        """Input whose 'v' column is narrower than what the sub-pipeline produces."""
+        return pl.DataFrame(
+            {"idx": list(range(6)), "v": [1.0] * 6},
+            schema={"idx": pl.Int64, "v": pl.Float32},
+        )
+
+    @staticmethod
+    def _pipe(cast_subsets: bool) -> TransformerPipeline:
+        return TransformerPipeline(
+            [Cast(cast={"v": "float64"})],
+            apply_to_rows={"input_col": "idx", "operator": "gt", "value": 2},
+            cast_subsets_to_input_schema=cast_subsets,
+        )
+
+    def test_flag_restores_input_schema(self, df_narrow):
+        """With the flag on, the merged output keeps the input schema."""
+        df_out = self._pipe(cast_subsets=True).run(df_narrow)
+
+        assert dict(df_out.schema) == dict(df_narrow.schema)
+        assert df_out.schema["v"] == pl.Float32
+        assert df_out.height == df_narrow.height
+
+    def test_without_flag_the_widened_subset_still_conflicts(self, df_narrow):
+        """Guards the discriminating power of the test above.
+
+        If this ever stops raising, the fixture no longer produces a schema
+        conflict and 'test_flag_restores_input_schema' becomes vacuous.
+        """
+        with pytest.raises(Exception, match="Float32|Float64|[Ss]chema"):
+            self._pipe(cast_subsets=False).run(df_narrow)
