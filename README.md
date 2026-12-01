@@ -311,12 +311,12 @@ pipeline = load_pipeline(f"config_{env}.yaml")
 ## Requirements
 
 - **Python:** 3.10+
-- **Core dependency:** Narwhals ≥2.0.0
+- **Core dependency:** Narwhals ≥2.28.0
 - **Optional backends:**
   - Pandas ≥1.2.5
   - Polars ≥1.34.0
-  - DuckDB ≥1.1.0
-  - PySpark ≥3.5.0
+  - DuckDB ≥1.3.0
+  - PySpark ≥3.5.0, <4 (requires Python ≤3.13)
 
 ---
 
@@ -338,7 +338,7 @@ pytest
 pre-commit run --all-files
 ```
 
-> **Note:** PySpark tests run locally only (CI tests Pandas/Polars/DuckDB).
+> **Note:** CI tests all backends on Python 3.10–3.13. Python 3.14 is tested without PySpark.
 
 ---
 
@@ -357,7 +357,7 @@ Apache License 2.0 - see [LICENSE](LICENSE) file for details.
 
 ## Project Status
 
-**Current:** Alpha (v0.0.1) - API may change
+**Current:** Alpha (v0.1.0) - API may change
 
 **Upcoming:**
 - [ ] Sphinx documentation site
