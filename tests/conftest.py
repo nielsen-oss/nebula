@@ -6,6 +6,23 @@ import sys
 import duckdb
 import pytest
 
+from nebula.backend_util import HAS_SPARK
+
+# PySpark is optional: without it, behave as if TESTS_NO_SPARK was set.
+# This runs before any test module is imported, so 'constants.TEST_BACKENDS'
+# and every 'skipif(TESTS_NO_SPARK)' marker pick it up.
+if not HAS_SPARK:
+    os.environ["TESTS_NO_SPARK"] = "true"
+
+# Spark-only modules: don't even collect them when Spark tests are disabled.
+collect_ignore: list[str] = []
+if os.environ.get("TESTS_NO_SPARK"):
+    collect_ignore += [
+        "test_spark_util.py",
+        "test_spark_udfs.py",
+        "test_transformers/test_spark_transformers.py",
+    ]
+
 
 @pytest.fixture(scope="session", name="data_path")
 def data_path() -> str:

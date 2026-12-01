@@ -6,7 +6,6 @@ import narwhals as nw
 import pandas as pd
 import polars as pl
 import pytest
-from pyspark.sql.types import FloatType, LongType, StringType, StructField, StructType
 
 from nebula.base import LazyWrapper, Transformer
 from nebula.pipelines.pipe_aux import *
@@ -347,6 +346,8 @@ class TestGetNativeSchema:
 
     @pytest.mark.skipif(os.environ.get("TESTS_NO_SPARK") == "true", reason="no spark")
     def test_spark(self, spark, to_nw: bool):
+        from pyspark.sql.types import StringType
+
         df = spark.createDataFrame([("a", "x"), ("b", "y")], ["a", "b"])
         if to_nw:
             df = nw.from_native(df)
@@ -442,6 +443,8 @@ class TestToSchema:
     @pytest.mark.skipif(os.environ.get("TESTS_NO_SPARK") == "true", reason="no spark")
     @pytest.mark.parametrize("to_nw", [True, False])
     def test_spark(self, spark, list_dfs, to_nw):
+        from pyspark.sql.types import FloatType, LongType, StringType, StructField, StructType
+
         df_input_pd = list_dfs[0]
         df_input = from_pandas(df_input_pd, "spark", to_nw=to_nw, spark=spark)
 

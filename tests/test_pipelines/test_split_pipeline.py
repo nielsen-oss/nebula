@@ -4,8 +4,6 @@ import os
 
 import polars as pl
 import pytest
-from pyspark.sql import functions as F
-from pyspark.sql.types import DoubleType, StringType, StructField, StructType
 
 from nebula import TransformerPipeline
 from nebula.storage import nebula_storage as ns
@@ -416,6 +414,8 @@ class TestSpark:
     @staticmethod
     @pytest.fixture(scope="class")
     def df_input_spark(spark):
+        from pyspark.sql.types import DoubleType, StringType, StructField, StructType
+
         fields = [
             StructField("c1", DoubleType(), True),
             StructField("c2", StringType(), True),
@@ -428,6 +428,8 @@ class TestSpark:
     def test_repartition_coalesce(self, df_input_spark, repartition, coalesce):
         if repartition and coalesce:
             return
+
+        from pyspark.sql import functions as F
 
         def _c2_null(_df):
             cond = F.col("c2").isNull()

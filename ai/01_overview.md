@@ -148,6 +148,6 @@ All transformers use a metaclass (`InitParamsStorage`) that automatically record
 
 ## Dependencies
 
-- **Core:** `narwhals >= 2.0.0` (the only required dependency)
-- **Optional backends:** pandas, polars, duckdb, pyspark
+- **Core:** `narwhals >= 2.28.0` (the only required dependency; 2.28.0 is the first release compatible with DuckDB 2.x)
+- **Optional backends:** pandas, polars (1.x and 2.x), duckdb (>= 1.3.0, including 2.x), pyspark
 - **Optional viz:** graphviz, pyyaml

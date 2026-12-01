@@ -4,14 +4,11 @@ import os
 
 import polars as pl
 import pytest
-from pyspark.sql import functions as F
-from pyspark.sql.types import FloatType, StringType, StructField, StructType
 
 from nebula import TransformerPipeline
 from nebula import nebula_storage as ns
 from nebula.base import Transformer
 from nebula.pipelines.exceptions import raise_pipeline_error
-from nebula.spark_util import get_spark_session
 from nebula.transformers import AssertNotEmpty, DropColumns, SelectColumns
 
 from ..auxiliaries import pl_assert_equal
@@ -29,6 +26,10 @@ class ChangeFieldsNullability(Transformer):
         self._columns = columns
 
     def _transform_spark(self, df):
+        from pyspark.sql.types import StructField, StructType
+
+        from nebula.spark_util import get_spark_session
+
         field: StructField
         new_fields: list[StructField] = []
 
@@ -52,6 +53,9 @@ class TestExceptions:
     @pytest.mark.skipif(os.environ.get("TESTS_NO_SPARK") == "true", reason="no spark")
     def test_low_level_spark_exception(spark):
         """Check '_raise_pipeline_error' with high-level spark exception."""
+        from pyspark.sql import functions as F
+        from pyspark.sql.types import FloatType, StringType, StructField, StructType
+
         fields = [  # Two nullable fields
             StructField("with_null", StringType(), True),
             StructField("without_null", FloatType(), True),
@@ -73,6 +77,8 @@ class TestExceptions:
     @pytest.mark.skipif(os.environ.get("TESTS_NO_SPARK") == "true", reason="no spark")
     def test_high_level_spark_exception(spark):
         """Check '_raise_pipeline_error' with high-level spark exception."""
+        from pyspark.sql.types import FloatType, StringType, StructField, StructType
+
         data = [
             [0.1234, "a", "b"],
             [0.1234, "a", "b"],
