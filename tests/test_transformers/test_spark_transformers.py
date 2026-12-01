@@ -364,7 +364,7 @@ class TestLagOverWindow:
         # Assert that the number of nulls in the lagged column is equal
         # to the number of groups
         n_nulls = df_chk[output_col].isna().sum()
-        expected_nulls = int(df_chk[partition_cols].nunique()) * abs(lag)
+        expected_nulls = df_chk.groupby(partition_cols).ngroups * abs(lag)
         assert n_nulls == expected_nulls
 
         # Perform the same operation in Pandas
