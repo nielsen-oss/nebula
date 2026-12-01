@@ -11,7 +11,7 @@ __all__ = [
 ]
 
 # Minimum supported versions
-MIN_DUCKDB = "1.0.0"
+MIN_DUCKDB = "1.3.0"
 MIN_PANDAS = "1.2.5"
 MIN_POLARS = "1.34.0"
 MIN_PYSPARK = "3.5.0"

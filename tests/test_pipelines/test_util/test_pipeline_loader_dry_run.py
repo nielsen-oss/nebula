@@ -2,6 +2,7 @@
 
 import pytest
 
+from nebula.backend_util import HAS_SPARK
 from nebula.pipelines.pipeline_loader import (
     _extract_function,
     extract_lazy_params,
@@ -39,6 +40,8 @@ def test_load_pipeline_wrong_split_pipelines(pipeline_key: str):
         load_pipeline(data, extra_functions=exposed_functions)
 
 
+# mock.yml uses 'LogDataSkew', which is only registered when pyspark is installed.
+@pytest.mark.skipif(not HAS_SPARK, reason="pyspark not installed")
 @pytest.mark.parametrize("pipeline_key", ["pipeline_1"])
 def test_load_pipeline_mock_dry_run(pipeline_key: str):
     """Test wrong split-pipelines."""

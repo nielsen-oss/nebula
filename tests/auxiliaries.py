@@ -7,10 +7,10 @@ import duckdb
 import narwhals as nw
 import pandas as pd
 import polars as pl
-import pyspark.sql
 from polars.testing import assert_frame_equal
 
 from nebula.auxiliaries import ensure_list
+from nebula.df_types import is_natively_spark
 
 __all__ = [
     "from_pandas",
@@ -116,7 +116,7 @@ def to_pandas(df_input) -> pd.DataFrame:
         return df.to_pandas()
     if isinstance(df, pl.LazyFrame):
         return df.collect().to_pandas()
-    if isinstance(df, pyspark.sql.DataFrame):
+    if is_natively_spark(df)[0]:  # False when pyspark is not installed
         return df.toPandas()
     if isinstance(df, pd.DataFrame):
         return df
